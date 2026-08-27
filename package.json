@@ -1,5 +1,5 @@
 {
-  "name": "sol-jpg",
+  "name": "jpeg",
   "version": "1.0.0",
   "description": "Put a tiny image on-chain and send it to a friend's wallet.",
   "scripts": {

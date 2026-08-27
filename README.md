@@ -1,4 +1,4 @@
-# sol.jpg — On-Chain Image Sender
+# JPEG — On-Chain Image Sender
 
 A working Solana dApp that writes a tiny JPG on-chain, chunk by chunk, via the SPL Memo program,
 and sends it to a friend's wallet. They reassemble it client-side from their transaction history.
@@ -177,8 +177,8 @@ iterate.
 ### Option B — Git (auto-deploy on push)
 
 ```bash
-git init && git add . && git commit -m "sol.jpg"
-git remote add origin git@github.com:you/sol-jpg.git
+git init && git add . && git commit -m "JPEG"
+git remote add origin git@github.com:you/jpeg.git
 git push -u origin main
 ```
 
