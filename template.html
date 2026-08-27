@@ -1,0 +1,852 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>sol.jpg — On-Chain Image Sender</title>
+<link rel="icon" type="image/png" href="__LOGO_DATA_URI__" />
+<meta name="description" content="Send a tiny image to a friend's wallet, written on-chain as SPL Memo instructions on Solana." />
+<meta property="og:title" content="sol.jpg" />
+<meta property="og:description" content="Put a tiny image on-chain and send it to your friend." />
+<meta property="og:type" content="website" />
+<style>
+  :root {
+    --paper: #ffffff;
+    --ink: #000000;
+    --text: #000000;
+    --text-dim: #3d3d3d;
+    --text-faint: #6b6b6b;
+    --accent: #000000;
+    --good: #0a6b2e;
+    --bad: #a11212;
+    --warn: #6b4a00;
+    --rule: 2px solid #000;
+    --rule-thin: 1px solid #000;
+    --mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    --logo: url("__LOGO_DATA_URI__");
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--paper); }
+  body {
+    margin: 0; color: var(--ink);
+    font-family: var(--mono); font-size: 14px; line-height: 1.5;
+    padding: 0 18px 90px;
+    /* the paper's own line-screen — a real background, so text stays crisp on top */
+    background-color: var(--paper);
+    background-image: repeating-linear-gradient(90deg,
+      #dcdcdc 0 1px, transparent 1px 9px);
+    background-attachment: fixed;
+  }
+
+  /* ---- ink blocks get the inverse screen: white lines through black, the same
+         relationship the logo has. Applied as a background-image so it always
+         paints *under* the text rather than over it. ---- */
+  .inked {
+    background-color: var(--ink); color: var(--paper);
+    background-image: repeating-linear-gradient(90deg,
+      rgba(255,255,255,.34) 0 1px, transparent 1px 9px);
+  }
+
+  .wrap { max-width: 880px; margin: 0 auto; }
+
+  /* ---- logo mark: the mask, filled with its own dense line-screen ---- */
+  .mark {
+    -webkit-mask-image: var(--logo); mask-image: var(--logo);
+    -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+    -webkit-mask-position: center; mask-position: center;
+    -webkit-mask-size: contain; mask-size: contain;
+    background: repeating-linear-gradient(90deg,
+      var(--ink) 0 var(--on, 2px), transparent var(--on, 2px) var(--period, 3px));
+    flex-shrink: 0;
+  }
+  .mark.solid { background: var(--ink); }
+
+  /* ---- masthead ---- */
+  header.masthead {
+    border-bottom: 4px solid var(--ink);
+    padding: 26px 0 18px; margin-bottom: 0;
+    display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap;
+  }
+  .masthead .mark { width: 46px; height: 56px; --on: 1px; --period: 2px; }
+  .masthead .words { flex: 1; min-width: 200px; }
+  .masthead .name {
+    font-size: 30px; font-weight: 800; letter-spacing: -.02em; line-height: 1;
+  }
+  .masthead .tag {
+    font-size: 10.5px; letter-spacing: .18em; text-transform: uppercase;
+    color: var(--text-faint); margin-top: 7px;
+  }
+  /* ---- X link: same ink-box treatment as the buttons, inverts on hover ---- */
+  .xlink {
+    display: flex; align-items: center; justify-content: center;
+    width: 46px; height: 46px; flex-shrink: 0;
+    border: var(--rule); background: var(--paper); color: var(--ink);
+    text-decoration: none;
+  }
+  .xlink svg { width: 20px; height: 20px; fill: currentColor; display: block; }
+  .xlink:hover, .xlink:focus-visible { background: var(--ink); color: var(--paper); }
+  .xlink:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+  /* ---- hero ---- */
+  .hero { border-bottom: var(--rule); padding: 30px 0 26px; display: flex; gap: 28px; flex-wrap: wrap; }
+  .hero .mark { width: 132px; height: 162px; --on: 2px; --period: 4px; }
+  .hero .copy { flex: 1; min-width: 280px; }
+  h1 { font-size: 27px; line-height: 1.15; margin: 0 0 12px; letter-spacing: -.02em; font-weight: 800; }
+  p.lede { margin: 0 0 10px; font-size: 13.5px; line-height: 1.6; color: var(--text-dim); }
+  a { color: var(--ink); text-underline-offset: 3px; }
+
+  /* ---- notes ---- */
+  .note { font-size: 12.5px; line-height: 1.6; padding: 12px 14px; margin-top: 12px; border: var(--rule-thin); }
+  .note b { font-weight: 700; }
+  .note.warn   { border-left: 7px solid var(--ink); background: #f4f4f4; }
+  .note.danger {
+    border: var(--rule); background-color: var(--ink); color: var(--paper);
+    background-image: repeating-linear-gradient(90deg, rgba(255,255,255,.34) 0 1px, transparent 1px 9px);
+  }
+  .note.danger a { color: var(--paper); }
+  .note.info   { background: #f4f4f4; color: var(--text-dim); }
+
+  /* ---- panels with black header bars, like the JPEG bar in the logo ---- */
+  .panel { border: var(--rule); margin-top: 26px; background: var(--paper); }
+  .panel > .body { background: var(--paper); }
+  .panel > .bar {
+    background-color: var(--ink); color: var(--paper);
+    background-image: repeating-linear-gradient(90deg, rgba(255,255,255,.34) 0 1px, transparent 1px 9px);
+    font-size: 11px; letter-spacing: .16em; text-transform: uppercase; font-weight: 700;
+    padding: 9px 14px; display: flex; justify-content: space-between; gap: 10px;
+  }
+  .panel > .body { padding: 18px; }
+  .sub-label {
+    font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase;
+    color: var(--text-faint); margin: 18px 0 7px; font-weight: 700;
+  }
+  .sub-label:first-child { margin-top: 0; }
+  #destWrap { margin-top: 18px; }
+  #destWrap .sub-label:first-child { margin-top: 0; }
+
+  /* ---- form controls ---- */
+  input[type=text], select {
+    width: 100%; background: var(--paper); border: var(--rule-thin); border-radius: 0;
+    color: var(--ink); font-family: var(--mono); font-size: 13px; padding: 11px 12px; outline: none;
+  }
+  input[type=text]:focus, select:focus { box-shadow: inset 0 0 0 2px var(--ink); }
+  input[type=text]::placeholder { color: var(--text-faint); }
+  input[type=text]:disabled { background: #efefef; color: var(--text-faint); }
+
+  .dropzone {
+    border: 2px dashed var(--ink); padding: 30px 20px; text-align: center;
+    cursor: pointer; font-size: 13px; background: var(--paper);
+  }
+  .dropzone:hover { background: #f2f2f2; }
+  .dropzone .hint { color: var(--text-faint); font-size: 11px; margin-top: 6px; }
+  .filemeta { font-size: 12px; color: var(--text-dim); margin-top: 11px; line-height: 1.7; word-break: break-all; }
+  .filemeta b { color: var(--ink); }
+
+  label.check {
+    display: flex; gap: 10px; align-items: flex-start; font-size: 12.5px;
+    line-height: 1.55; cursor: pointer; margin-top: 11px;
+  }
+  label.check input { margin-top: 3px; flex-shrink: 0; accent-color: #fff; }
+
+  /* ---- choice cards ---- */
+  .radio-row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .radio-opt {
+    flex: 1; min-width: 230px; border: var(--rule-thin); padding: 13px 14px;
+    cursor: pointer; background: var(--paper);
+  }
+  .radio-opt:hover { background: #f2f2f2; }
+  .radio-opt.sel {
+    background-color: var(--ink); color: var(--paper); border-color: var(--ink);
+    background-image: repeating-linear-gradient(90deg, rgba(255,255,255,.34) 0 1px, transparent 1px 9px);
+  }
+  .radio-opt.sel .d { color: #d8d8d8; }
+  .radio-opt .t { font-size: 12.5px; font-weight: 700; letter-spacing: .02em; }
+  .radio-opt .d { font-size: 11px; color: var(--text-faint); margin-top: 5px; line-height: 1.5; }
+
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+  .wallet-box { border: var(--rule-thin); padding: 14px; background: #f4f4f4; }
+  .wallet-box .who { font-weight: 700; font-size: 13px; word-break: break-all; }
+  .wallet-box .status { font-size: 11px; color: var(--text-faint); margin-top: 4px; }
+
+  /* ---- buttons: ink block, inverts on hover ---- */
+  button {
+    font-family: var(--mono); font-size: 12px; font-weight: 700; border-radius: 0;
+    letter-spacing: .08em; text-transform: uppercase;
+    padding: 11px 18px; cursor: pointer;
+    border: var(--rule); background: var(--paper); color: var(--ink);
+  }
+  button:hover:not(:disabled) { background: var(--ink); color: var(--paper); }
+  button:disabled { opacity: .35; cursor: not-allowed; }
+  button.primary {
+    background-color: var(--ink); color: var(--paper);
+    background-image: repeating-linear-gradient(90deg, rgba(255,255,255,.34) 0 1px, transparent 1px 9px);
+  }
+  button.primary:hover:not(:disabled) { background-image: none; background-color: var(--paper); color: var(--ink); }
+  button.primary.danger { background: var(--ink); color: var(--paper); box-shadow: inset 0 0 0 3px var(--paper), inset 0 0 0 5px var(--ink); }
+  .send-btn { width: 100%; margin-top: 14px; padding: 15px; font-size: 13px; }
+
+  .cost { font-size: 12px; color: var(--text-dim); margin-top: 16px; line-height: 1.75; border-top: var(--rule); padding-top: 13px; }
+  .cost b { color: var(--ink); }
+  .cost .big { font-size: 15px; font-weight: 800; color: var(--ink); }
+
+  .log { margin-top: 15px; font-size: 11.5px; max-height: 250px; overflow-y: auto; border-top: var(--rule-thin); padding-top: 11px; }
+  .log div { padding: 3px 0; color: var(--text-dim); word-break: break-all; }
+  .log div.ok   { color: var(--good); font-weight: 700; }
+  .log div.err  { color: var(--bad); font-weight: 700; }
+  .log div.warn { color: var(--warn); }
+
+  .colophon {
+    margin-top: 20px; padding-top: 12px; border-top: var(--rule-thin);
+    font-size: 10px; letter-spacing: .07em; color: var(--text-faint);
+    display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; text-transform: uppercase;
+  }
+  .colophon b { color: var(--text-dim); }
+
+  h2.section {
+    font-size: 20px; margin: 52px 0 4px; font-weight: 800; letter-spacing: -.01em;
+    border-top: 4px solid var(--ink); padding-top: 14px;
+  }
+  .preview { margin-top: 15px; display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; }
+  .preview img { max-width: 210px; border: var(--rule); image-rendering: pixelated; }
+  table.cap { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 4px; }
+  table.cap th, table.cap td { border: var(--rule-thin); padding: 7px 10px; text-align: left; }
+  table.cap th {
+    background-color: var(--ink); color: var(--paper); font-size: 10px;
+    background-image: repeating-linear-gradient(90deg, rgba(255,255,255,.34) 0 1px, transparent 1px 9px);
+    letter-spacing: .1em; text-transform: uppercase;
+  }
+
+  @media (max-width: 620px) {
+    .hero .mark { width: 84px; height: 103px; --on: 1px; --period: 3px; }
+    h1 { font-size: 22px; }
+    .masthead .name { font-size: 23px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="masthead">
+    <div class="mark" role="img" aria-label="JPEG file logo"></div>
+    <div class="words">
+      <div class="name">sol.jpg</div>
+      <div class="tag">On-chain image sender · SPL Memo · base64</div>
+    </div>
+    <a class="xlink" href="https://x.com/JepegSolana" target="_blank" rel="noopener noreferrer"
+       aria-label="@JepegSolana on X" title="@JepegSolana on X">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
+      </svg>
+    </a>
+  </header>
+
+  <section class="hero">
+    <div class="mark" role="img" aria-label="JPEG file logo, large"></div>
+    <div class="copy">
+      <h1>Put a tiny image on-chain<br />and send it to your friend.</h1>
+      <p class="lede">
+        Splits a JPG into chunks, base64-encodes each chunk into a real
+        <a href="https://www.solana-program.com/docs/memo" target="_blank">SPL Memo</a> instruction, and sends
+        one transaction per chunk to the wallet you name. They read it back and rebuild the file in their browser.
+      </p>
+      <p class="lede">
+        Every transaction is exactly what the cost preview says. There is no separate
+        &ldquo;authorization&rdquo; step, and nothing is pre-approved.
+      </p>
+    </div>
+  </section>
+
+  <div class="note info">
+    <b>Why base64:</b> the SPL Memo program requires valid UTF-8 and rejects arbitrary binary with
+    <i>Invalid UTF-8, from byte N</i>. Raw JPEG bytes are not valid UTF-8, so each chunk is base64-encoded
+    (~33% overhead) to make it valid ASCII. That overhead is why per-chunk capacity is small.
+  </div>
+
+  <div class="note warn">
+    <b>This runs on Solana mainnet with real SOL.</b> Anything you send is written on-chain
+    permanently and publicly — it cannot be deleted, by you or anyone else. Send only images you're
+    happy to have public forever, and only to someone who is expecting them.
+  </div>
+
+  <!-- STEP 1 -->
+  <div class="panel">
+    <div class="bar"><span>01 — Image</span><span>jpg only</span></div>
+    <div class="body">
+      <div class="dropzone" id="dropzone">
+        <div><b>Drop a JPG</b>, or click to browse</div>
+        <div class="hint">anything over <span id="maxsize">…</span> is auto-scaled to fit</div>
+        <input type="file" id="fileInput" accept=".jpg,.jpeg,image/jpeg" style="display:none" />
+      </div>
+      <div class="filemeta" id="fileMeta"></div>
+      <div class="preview" id="filePreview"></div>
+    </div>
+  </div>
+
+  <!-- STEP 2 -->
+  <div class="panel">
+    <div class="bar"><span>02 — Destination</span><span>where it lands</span></div>
+    <div class="body">
+      <div class="radio-row">
+        <div class="radio-opt sel" id="optOther">
+          <div class="t">Send to a friend's wallet</div>
+          <div class="d">Adds a 1-lamport transfer so the image lands in their transaction history.</div>
+        </div>
+        <div class="radio-opt" id="optSelf">
+          <div class="t">Archive to my own wallet</div>
+          <div class="d">No transfer instruction at all — slightly cheaper, and it stays in your own history.</div>
+        </div>
+      </div>
+      <div id="destWrap">
+        <div class="sub-label">Friend's wallet address</div>
+        <input type="text" id="destInput" placeholder="recipient address" />
+        <div class="note warn" id="destNote">
+          Their account must already exist on-chain. Solana requires new accounts to hold the
+          rent-exempt minimum (~0.0009 SOL), so a 1-lamport transfer to a never-used address <b>fails</b>
+          with &ldquo;insufficient funds for rent&rdquo;. Checked automatically below.
+          Send only to people expecting it — blasting strangers is
+          <a href="https://pineanalytics.substack.com/p/solana-account-dusting-and-address" target="_blank">dusting</a>,
+          and wallets filter it as spam.
+        </div>
+        <div class="filemeta" id="destStatus"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- STEP 3 -->
+  <div class="panel">
+    <div class="bar"><span>03 — Wallet, fees &amp; send</span><span>you approve every transaction</span></div>
+    <div class="body">
+      <div class="row wallet-box">
+        <div>
+          <div class="who" id="walletWho">Not connected</div>
+          <div class="status" id="walletStatus">Phantom shows you every transaction before you approve — nothing is pre-authorized</div>
+        </div>
+        <button id="connectBtn">Connect Phantom</button>
+      </div>
+
+      <div class="sub-label">Priority fee — micro-lamports per compute unit</div>
+      <div class="row">
+        <input type="text" id="priorityInput" value="0" style="flex:1; min-width:170px;" />
+        <button id="suggestFeeBtn">Suggest from network</button>
+      </div>
+
+      <div class="cost" id="costBox">Pick a file to see the real cost.</div>
+
+      <button class="primary send-btn" id="sendBtn" disabled>Send</button>
+      <button class="send-btn" id="resumeBtn" style="display:none;">Resume — retry failed chunks</button>
+
+      <div class="log" id="log"></div>
+    </div>
+  </div>
+
+  <div class="colophon">
+    <span>memo <b>MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr</b></span>
+    <span>format <b>solimg1|tid|idx|total|base64</b></span>
+  </div>
+
+  <!-- RETRIEVE -->
+  <h2 class="section">Retrieve an image from a wallet</h2>
+  <p class="lede">Scans a wallet's recent transaction history for memo chunks and rebuilds any complete transfer it finds.</p>
+  <div class="panel">
+    <div class="bar"><span>04 — Reassemble</span><span>read it back</span></div>
+    <div class="body">
+      <div class="sub-label">Wallet address</div>
+      <input type="text" id="scanInput" placeholder="wallet address to scan" />
+      <div class="sub-label">Signatures to scan — higher is slower and heavier on RPC</div>
+      <select id="scanLimit">
+        <option value="100">100 — fast</option>
+        <option value="300" selected>300</option>
+        <option value="1000">1000 — needs a dedicated RPC</option>
+      </select>
+      <div class="row" style="margin-top:15px;">
+        <button id="scanBtn">Scan &amp; reassemble</button>
+        <select id="transferSelect" style="display:none; max-width:400px;"></select>
+      </div>
+      <div class="log" id="scanLog"></div>
+      <div class="preview" id="preview"></div>
+    </div>
+  </div>
+
+  <div class="colophon" style="margin-top:34px;">
+    <span>On-chain data is permanent and public</span>
+  </div>
+
+</div>
+
+<script type="module">
+import {
+  Connection, PublicKey, SystemProgram, Transaction,
+  TransactionInstruction, ComputeBudgetProgram, LAMPORTS_PER_SOL, bs58
+} from "./vendor.js";
+
+/* ─────────────────────────── configuration ───────────────────────────
+ * Not exposed in the UI. Edit here if you need to change them.
+ *
+ * RPC_ENDPOINT — the public mainnet RPC is heavily rate-limited. Sending is
+ *   usually fine, but the retrieval scan reads many transactions and will get
+ *   throttled. Swap in a dedicated provider (Helius / QuickNode / Triton) if
+ *   retrieval is slow or errors out.
+ *
+ * CLUSTER — set to "devnet" (and point RPC_ENDPOINT at
+ *   https://api.devnet.solana.com) to rehearse the whole flow with free test
+ *   SOL before spending real money. Nothing else needs to change.
+ *
+ * MEMO_BUDGET — 820 bytes of memo text per transaction. Chosen by measurement:
+ *   it yields 594 bytes of image per chunk and serializes to 1120 bytes against
+ *   Solana's 1232-byte packet limit, leaving 112 bytes of headroom with the
+ *   compute-budget and transfer instructions included. Raising it shrinks that
+ *   margin; 929 leaves only 4 bytes and will break.
+ * ───────────────────────────────────────────────────────────────────── */
+const RPC_ENDPOINT = "https://api.mainnet-beta.solana.com";
+const CLUSTER = "mainnet-beta";
+const MEMO_BUDGET = 820;
+
+const MEMO_PROGRAM_ID = new PublicKey("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");
+const MAGIC = "solimg1";
+const CU_LIMIT = 60000;
+const BASE_FEE_LAMPORTS = 5000;
+const DUST_LAMPORTS = 1;
+const MAX_CHUNKS = 20;
+const MAX_SEND_ATTEMPTS = 3;
+
+const $ = (id) => document.getElementById(id);
+const log = (el, msg, cls) => {
+  const d = document.createElement("div");
+  if (cls) d.className = cls;
+  d.textContent = msg;
+  el.appendChild(d); el.scrollTop = el.scrollHeight;
+  return d;
+};
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+let mode = "other";
+let fileBytes = null, fileName = "";
+let walletPubkey = null, walletProvider = null;
+let destExists = null;
+let pending = null;
+
+const RAW_PER_CHUNK = (() => {
+  const overhead = MAGIC.length + 1 + 8 + 1 + 4 + 1 + 4 + 1;
+  return Math.floor((MEMO_BUDGET - overhead) / 4) * 3;
+})();
+function rawPerChunk() { return RAW_PER_CHUNK; }
+function maxFileBytes() { return RAW_PER_CHUNK * MAX_CHUNKS; }
+function conn() { return new Connection(RPC_ENDPOINT, "confirmed"); }
+function refreshCapacityLabels() { $("maxsize").textContent = `${(maxFileBytes()/1024).toFixed(1)} KB`; }
+function explorerUrl(sig) {
+  return `https://explorer.solana.com/tx/${sig}` + (CLUSTER === "mainnet-beta" ? "" : `?cluster=${CLUSTER}`);
+}
+
+function setMode(m) {
+  mode = m;
+  $("optSelf").classList.toggle("sel", m === "self");
+  $("optOther").classList.toggle("sel", m === "other");
+  $("destWrap").style.display = m === "other" ? "block" : "none";
+  updateCost(); updateSendEnabled();
+}
+$("optSelf").onclick = () => setMode("self");
+$("optOther").onclick = () => setMode("other");
+
+$("dropzone").onclick = () => $("fileInput").click();
+$("dropzone").ondragover = (e) => e.preventDefault();
+$("dropzone").ondrop = (e) => { e.preventDefault(); if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]); };
+$("fileInput").onchange = (e) => { if (e.target.files[0]) handleFile(e.target.files[0]); };
+
+let lastRawFile = null;
+function reprocessCurrentFile() { if (lastRawFile) handleFile(lastRawFile); }
+
+async function autoDownscaleToFit(file, budgetBytes) {
+  let bitmap;
+  try { bitmap = await createImageBitmap(file); } catch { return null; }
+  const origW = bitmap.width, origH = bitmap.height;
+  let scale = 1, quality = 0.85;
+  const canvas = document.createElement("canvas"), ctx = canvas.getContext("2d");
+  for (let i = 0; i < 60; i++) {
+    const cw = Math.max(1, Math.round(origW*scale)), ch = Math.max(1, Math.round(origH*scale));
+    canvas.width = cw; canvas.height = ch;
+    ctx.clearRect(0,0,cw,ch); ctx.drawImage(bitmap, 0, 0, cw, ch);
+    const blob = await new Promise(r => canvas.toBlob(r, "image/jpeg", quality));
+    if (blob && blob.size <= budgetBytes) return { blob, width:cw, height:ch, quality };
+    if (quality > 0.3) quality = Math.max(0.3, quality - 0.12);
+    else { scale *= 0.82; quality = 0.6; if (cw <= 2 && ch <= 2) break; }
+  }
+  return null;
+}
+
+async function handleFile(file) {
+  lastRawFile = file;
+  pending = null; $("resumeBtn").style.display = "none";
+  const maxBytes = maxFileBytes();
+  let buf = new Uint8Array(await file.arrayBuffer());
+  let scaleNote = "";
+  fileName = file.name;
+
+  if (buf.length > maxBytes) {
+    $("fileMeta").innerHTML = `<b>${file.name}</b> — ${buf.length} B — over the ${maxBytes} B budget, scaling down…`;
+    const r = await autoDownscaleToFit(file, maxBytes);
+    if (!r) {
+      $("fileMeta").innerHTML = `<span style="color:var(--bad)">Couldn't scale ${file.name} down to ${maxBytes} B. Try a smaller source image.</span>`;
+      $("filePreview").innerHTML = ""; fileBytes = null; updateCost(); updateSendEnabled(); return;
+    }
+    buf = new Uint8Array(await r.blob.arrayBuffer());
+    scaleNote = ` — <b>auto-scaled</b> from ${file.size} B to ${buf.length} B (${r.width}×${r.height}, q${r.quality.toFixed(2)})`;
+  }
+
+  const hashHex = [...new Uint8Array(await crypto.subtle.digest("SHA-256", buf))]
+    .map(b => b.toString(16).padStart(2,"0")).join("");
+  fileBytes = buf;
+  const chunks = Math.ceil(buf.length / rawPerChunk());
+  $("fileMeta").innerHTML =
+    `<b>${file.name}</b> — ${buf.length} B${scaleNote} — sha256 ${hashHex.slice(0,16)}…<br>` +
+    `will be sent as <b>${chunks}</b> transaction${chunks===1?"":"s"} at ${rawPerChunk()} B/chunk`;
+
+  $("filePreview").innerHTML = "";
+  const img = document.createElement("img");
+  img.src = URL.createObjectURL(new Blob([buf], { type:"image/jpeg" }));
+  img.style.maxWidth = "150px";
+  $("filePreview").appendChild(img);
+
+  updateCost(); updateSendEnabled();
+}
+
+function findPhantom() {
+  if (window.phantom?.solana?.isPhantom) return window.phantom.solana;
+  if (window.solana?.isPhantom) return window.solana;
+  return null;
+}
+async function waitForPhantom(timeoutMs = 2000) {
+  let p = findPhantom(); if (p) return p;
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeoutMs) { await sleep(100); p = findPhantom(); if (p) return p; }
+  return null;
+}
+if (location.protocol === "file:") {
+  log($("log"), "Opened via file:// — wallet extensions can't inject here. Serve over http:// (see README).", "err");
+}
+$("connectBtn").onclick = async () => {
+  $("connectBtn").disabled = true; $("connectBtn").textContent = "Detecting…";
+  const provider = await waitForPhantom();
+  $("connectBtn").disabled = false; $("connectBtn").textContent = "Connect Phantom";
+  if (!provider) {
+    if (location.protocol === "file:") log($("log"), "Phantom not found — page is on file://. Serve over http:// and retry.", "err");
+    else if (window.solana && !window.solana.isPhantom) log($("log"), "Another wallet extension is shadowing window.solana. Disable it or pin Phantom.", "err");
+    else log($("log"), "Phantom not found. Install from https://phantom.app, enable it for this site, reload.", "err");
+    return;
+  }
+  try {
+    const resp = await provider.connect();
+    walletProvider = provider; walletPubkey = resp.publicKey;
+    $("walletWho").textContent = walletPubkey.toBase58();
+    $("walletStatus").textContent = "Connected — Phantom shows every transaction before you approve";
+    $("connectBtn").textContent = "Connected"; $("connectBtn").disabled = true;
+    updateCost(); updateSendEnabled();
+  } catch (e) { log($("log"), `Connect failed: ${e.message}`, "err"); }
+};
+
+let destCheckTimer = null;
+$("destInput").oninput = () => {
+  destExists = null; $("destStatus").innerHTML = "";
+  updateSendEnabled();
+  clearTimeout(destCheckTimer);
+  destCheckTimer = setTimeout(checkDest, 600);
+};
+async function checkDest() {
+  const s = $("destInput").value.trim();
+  if (!isValidPubkey(s)) return;
+  $("destStatus").innerHTML = "checking destination account…";
+  try {
+    const info = await conn().getAccountInfo(new PublicKey(s));
+    destExists = info !== null;
+    $("destStatus").innerHTML = destExists
+      ? `<span style="color:var(--good)">Account exists — a 1-lamport transfer will succeed.</span>`
+      : `<span style="color:var(--bad)">This account doesn't exist on ${CLUSTER} yet. A 1-lamport transfer to it will fail the rent-exemption check — ask them for an address that already holds SOL.</span>`;
+  } catch (e) {
+    destExists = null;
+    $("destStatus").innerHTML = `<span style="color:var(--warn)">Couldn't check destination (${e.message}). Proceed at your own risk.</span>`;
+  }
+  updateSendEnabled();
+}
+function isValidPubkey(s) { try { new PublicKey(s); return true; } catch { return false; } }
+
+$("suggestFeeBtn").onclick = async () => {
+  $("suggestFeeBtn").disabled = true;
+  try {
+    const fees = await conn().getRecentPrioritizationFees();
+    const vals = fees.map(f => f.prioritizationFee).filter(v => v > 0).sort((a,b)=>a-b);
+    const p75 = vals.length ? vals[Math.floor(vals.length*0.75)] : 0;
+    $("priorityInput").value = String(p75);
+    log($("log"), `Priority fee suggestion: ${p75} µlamports/CU (75th pct of ${vals.length} recent non-zero samples).`);
+  } catch (e) {
+    log($("log"), `Couldn't fetch priority fees: ${e.message}`, "warn");
+  }
+  $("suggestFeeBtn").disabled = false;
+  updateCost();
+};
+$("priorityInput").oninput = updateCost;
+
+function priorityLamportsPerTx() {
+  const micro = Math.max(0, parseInt($("priorityInput").value, 10) || 0);
+  return Math.ceil(CU_LIMIT * micro / 1_000_000);
+}
+
+function updateCost() {
+  if (!fileBytes) { $("costBox").textContent = "Pick a file to see the real cost."; return; }
+  const chunks = Math.ceil(fileBytes.length / rawPerChunk());
+  const base = chunks * BASE_FEE_LAMPORTS;
+  const prio = chunks * priorityLamportsPerTx();
+  const dust = mode === "other" ? chunks * DUST_LAMPORTS : 0;
+  const totalLamports = base + prio + dust;
+  const sol = totalLamports / LAMPORTS_PER_SOL;
+  $("costBox").innerHTML =
+    `<b>${chunks}</b> transaction${chunks===1?"":"s"} · base fee <b>${base}</b> + priority <b>${prio}</b>` +
+    (dust ? ` + dust <b>${dust}</b>` : ` + no transfer instruction (self-archive)`) +
+    ` lamports<br>total <span class="big">${sol.toFixed(9)} SOL</span>` +
+    (CLUSTER === "mainnet-beta" ? ` — <b>real money</b>` : ` on <b>${CLUSTER}</b>`);
+}
+
+function updateSendEnabled() {
+  let ok = !!(fileBytes && walletPubkey);
+  if (mode === "other") ok = ok && isValidPubkey($("destInput").value.trim()) && destExists === true;
+  $("sendBtn").disabled = !ok;
+  $("sendBtn").textContent = mode === "other" ? "Send to friend" : "Archive to my wallet";
+}
+
+function b64(bytes) { let s = ""; for (const b of bytes) s += String.fromCharCode(b); return btoa(s); }
+function unb64(str) { const bin = atob(str); const out = new Uint8Array(bin.length); for (let i=0;i<bin.length;i++) out[i]=bin.charCodeAt(i); return out; }
+function memoText(tid, idx, total, payload) { return `${MAGIC}|${tid}|${idx}|${total}|${b64(payload)}`; }
+function parseMemo(text) {
+  if (!text.startsWith(MAGIC + "|")) return null;
+  const p = text.split("|"); if (p.length !== 5) return null;
+  const idx = parseInt(p[2],10), total = parseInt(p[3],10);
+  if (!Number.isInteger(idx) || !Number.isInteger(total)) return null;
+  try { return { tid:p[1], idx, total, payload: unb64(p[4]) }; } catch { return null; }
+}
+
+$("sendBtn").onclick = () => startSend(false);
+$("resumeBtn").onclick = () => startSend(true);
+
+async function startSend(resume) {
+  {
+    const chunks = Math.ceil(fileBytes.length / rawPerChunk());
+    const est = ((chunks*(BASE_FEE_LAMPORTS+priorityLamportsPerTx()))/LAMPORTS_PER_SOL).toFixed(9);
+    const where = mode === "other" ? `to ${$("destInput").value.trim().slice(0,8)}…` : "to your own wallet";
+    if (!window.confirm(
+      (CLUSTER === "mainnet-beta" ? "MAINNET — this spends real SOL.\n\n" : `${CLUSTER}\n\n`) +
+      `${chunks} transaction${chunks===1?"":"s"} ${where}, about ${est} SOL.\n\n` +
+      `This writes your image permanently and publicly on-chain. It cannot be deleted.\n\nProceed?`
+    )) return;
+  }
+
+  const c = conn();
+  const logEl = $("log");
+  $("sendBtn").disabled = true; $("resumeBtn").disabled = true;
+
+  if (!resume || !pending) {
+    logEl.innerHTML = "";
+    const per = rawPerChunk();
+    const total = Math.ceil(fileBytes.length / per);
+    const chunks = [];
+    for (let i = 0; i < total; i++) chunks.push(fileBytes.slice(i*per, (i+1)*per));
+    const tidBytes = crypto.getRandomValues(new Uint8Array(4));
+    const tid = [...tidBytes].map(b=>b.toString(16).padStart(2,"0")).join("");
+    pending = { tid, total, chunks, landed: new Set() };
+    log(logEl, `Transfer ${tid} — ${total} chunk(s).`);
+  } else {
+    log(logEl, `Resuming transfer ${pending.tid} — ${pending.total - pending.landed.size} chunk(s) left.`, "warn");
+  }
+
+  const dest = mode === "other" ? new PublicKey($("destInput").value.trim()) : null;
+  const prio = Math.max(0, parseInt($("priorityInput").value,10) || 0);
+
+  function buildChunkTx(i, blockhash) {
+    const tx = new Transaction({ feePayer: walletPubkey, recentBlockhash: blockhash });
+    tx.add(ComputeBudgetProgram.setComputeUnitLimit({ units: CU_LIMIT }));
+    if (prio > 0) tx.add(ComputeBudgetProgram.setComputeUnitPrice({ microLamports: prio }));
+    if (dest) tx.add(SystemProgram.transfer({ fromPubkey: walletPubkey, toPubkey: dest, lamports: DUST_LAMPORTS }));
+    tx.add(new TransactionInstruction({
+      keys: [], programId: MEMO_PROGRAM_ID,
+      data: new TextEncoder().encode(memoText(pending.tid, i, pending.total, pending.chunks[i])),
+    }));
+    return tx;
+  }
+
+  const remaining = [];
+  for (let i = 0; i < pending.total; i++) if (!pending.landed.has(i)) remaining.push(i);
+
+  // Try to sign every remaining chunk in ONE wallet prompt. Falls back to
+  // per-transaction signing if the wallet doesn't support signAllTransactions.
+  let preSigned = null, sharedBh = null;
+  if (remaining.length > 1 && typeof walletProvider.signAllTransactions === "function") {
+    try {
+      sharedBh = await c.getLatestBlockhash("confirmed");
+      const txs = remaining.map(i => buildChunkTx(i, sharedBh.blockhash));
+      log(logEl, `Requesting one signature for all ${txs.length} chunks…`);
+      const signed = await walletProvider.signAllTransactions(txs);
+      preSigned = new Map();
+      remaining.forEach((idx, n) => preSigned.set(idx, signed[n]));
+    } catch (e) {
+      preSigned = null; sharedBh = null;
+      if (String(e.message||"").toLowerCase().includes("user rejected")) {
+        log(logEl, "Rejected in wallet — nothing was sent.", "err");
+        $("resumeBtn").disabled = false; $("resumeBtn").style.display = "block"; updateSendEnabled();
+        return;
+      }
+      log(logEl, `Batch signing unavailable (${e.message}) — falling back to one prompt per chunk.`, "warn");
+    }
+  }
+
+  for (const i of remaining) {
+    let ok = false, lastErr = null;
+
+    for (let attempt = 1; attempt <= MAX_SEND_ATTEMPTS && !ok; attempt++) {
+      try {
+        let signed, blockhash, lastValidBlockHeight;
+        if (attempt === 1 && preSigned && preSigned.has(i)) {
+          signed = preSigned.get(i);
+          ({ blockhash, lastValidBlockHeight } = sharedBh);
+        } else {
+          // retry (or no batch): fresh blockhash, individual signature
+          ({ blockhash, lastValidBlockHeight } = await c.getLatestBlockhash("confirmed"));
+          signed = await walletProvider.signTransaction(buildChunkTx(i, blockhash));
+        }
+
+        const raw = signed.serialize();
+        if (raw.length > 1232) throw new Error(`transaction too large (${raw.length} B) — lower MEMO_BUDGET`);
+
+        const sig = await c.sendRawTransaction(raw, { skipPreflight: false, maxRetries: 3 });
+        const conf = await c.confirmTransaction({ signature: sig, blockhash, lastValidBlockHeight }, "confirmed");
+        if (conf.value.err) throw new Error(`on-chain error: ${JSON.stringify(conf.value.err)}`);
+
+        pending.landed.add(i);
+        const d = log(logEl, "", "ok");
+        d.innerHTML = `chunk ${i+1}/${pending.total} confirmed — <a href="${explorerUrl(sig)}" target="_blank">${sig.slice(0,20)}…</a>`;
+        ok = true;
+      } catch (e) {
+        lastErr = e;
+        if (String(e.message||"").toLowerCase().includes("user rejected")) {
+          log(logEl, `chunk ${i+1}: rejected in wallet — stopping.`, "err");
+          break;
+        }
+        if (attempt < MAX_SEND_ATTEMPTS) {
+          log(logEl, `chunk ${i+1} attempt ${attempt} failed (${e.message}) — retrying with a fresh blockhash…`, "warn");
+          await sleep(800 * attempt);
+        }
+      }
+    }
+    if (!ok) {
+      log(logEl, `chunk ${i+1}/${pending.total} FAILED: ${lastErr ? lastErr.message : "unknown"}`, "err");
+      break;
+    }
+  }
+
+  $("resumeBtn").disabled = false;
+  if (pending.landed.size === pending.total) {
+    log(logEl, `Done — all ${pending.total} chunk(s) landed. Retrieve using transfer id ${pending.tid}.`, "ok");
+    $("resumeBtn").style.display = "none";
+    pending = null;
+  } else {
+    log(logEl, `Stopped with ${pending.landed.size}/${pending.total} chunks landed. Nothing is lost — hit Resume to finish.`, "warn");
+    $("resumeBtn").style.display = "block";
+  }
+  updateSendEnabled();
+}
+
+$("scanBtn").onclick = async () => {
+  const scanLog = $("scanLog");
+  scanLog.innerHTML = ""; $("preview").innerHTML = ""; $("transferSelect").style.display = "none";
+  const s = $("scanInput").value.trim();
+  if (!isValidPubkey(s)) { log(scanLog, "Not a valid address.", "err"); return; }
+  const c = conn(), addr = new PublicKey(s);
+  const limit = parseInt($("scanLimit").value, 10);
+
+  $("scanBtn").disabled = true;
+  let sigs;
+  try {
+    log(scanLog, `Fetching up to ${limit} signatures…`);
+    sigs = await c.getSignaturesForAddress(addr, { limit });
+  } catch (e) { log(scanLog, `Failed: ${e.message}`, "err"); $("scanBtn").disabled = false; return; }
+  log(scanLog, `Found ${sigs.length}. Reading transactions in batches…`);
+
+  const transfers = {};
+  const BATCH = 20;
+  for (let i = 0; i < sigs.length; i += BATCH) {
+    const slice = sigs.slice(i, i + BATCH).map(x => x.signature);
+    let txs = [];
+    try {
+      txs = await c.getTransactions(slice, { maxSupportedTransactionVersion: 0 });
+    } catch {
+      for (const sg of slice) {
+        try { txs.push(await c.getTransaction(sg, { maxSupportedTransactionVersion: 0 })); }
+        catch { txs.push(null); }
+        await sleep(60);
+      }
+    }
+    for (const tx of txs) {
+      if (!tx) continue;
+      for (const ix of (getIxs(tx) || [])) {
+        if (!ix.programId.equals(MEMO_PROGRAM_ID)) continue;
+        let parsed = null;
+        try { parsed = parseMemo(new TextDecoder("utf-8", { fatal:false }).decode(ix.dataBytes)); } catch {}
+        if (!parsed) parsed = parseLegacyBinary(ix.dataBytes);
+        if (!parsed) continue;
+        if (!transfers[parsed.tid]) transfers[parsed.tid] = { total: parsed.total, chunks: new Map() };
+        transfers[parsed.tid].chunks.set(parsed.idx, parsed.payload);
+      }
+    }
+    log(scanLog, `…${Math.min(i+BATCH, sigs.length)}/${sigs.length}`);
+    await sleep(120);
+  }
+  $("scanBtn").disabled = false;
+
+  const ids = Object.keys(transfers);
+  if (!ids.length) { log(scanLog, "No image chunks found for this address.", "err"); return; }
+  const sel = $("transferSelect"); sel.innerHTML = "";
+  ids.forEach(tid => {
+    const t = transfers[tid];
+    const o = document.createElement("option");
+    o.value = tid;
+    o.textContent = `${tid} — ${t.chunks.size}/${t.total}${t.chunks.size===t.total?" (complete)":" (incomplete)"}`;
+    sel.appendChild(o);
+  });
+  sel.style.display = "block";
+  log(scanLog, `Found ${ids.length} transfer(s).`, "ok");
+  sel.onchange = () => render(transfers[sel.value], sel.value);
+  render(transfers[ids[0]], ids[0]);
+
+  function render(t, tid) {
+    $("preview").innerHTML = "";
+    if (t.chunks.size !== t.total) { log(scanLog, `Transfer ${tid} incomplete (${t.chunks.size}/${t.total}).`, "err"); return; }
+    const parts = [];
+    for (let i = 0; i < t.total; i++) parts.push(t.chunks.get(i));
+    const blob = new Blob(parts, { type:"image/jpeg" });
+    const img = document.createElement("img");
+    img.src = URL.createObjectURL(blob);
+    const info = document.createElement("div");
+    info.innerHTML = `<div style="font-size:12px;color:var(--text-dim)">transfer <b>${tid}</b><br>${blob.size} B from ${t.total} chunk(s)</div>`;
+    $("preview").append(img, info);
+  }
+};
+
+function parseLegacyBinary(d) {
+  if (!d || d.length < 10 || d[0] !== 0x49 || d[1] !== 0x4d) return null;
+  const tid = [...d.slice(2,6)].map(b=>b.toString(16).padStart(2,"0")).join("");
+  return { tid, idx:(d[6]<<8)|d[7], total:(d[8]<<8)|d[9], payload:d.slice(10) };
+}
+
+function getIxs(tx) {
+  try {
+    const msg = tx.transaction.message;
+    if (msg.compiledInstructions) {
+      const keys = msg.staticAccountKeys;
+      return msg.compiledInstructions.map(ci => ({ programId: keys[ci.programIdIndex], dataBytes: new Uint8Array(ci.data) }));
+    }
+    const keys = msg.accountKeys;
+    return msg.instructions.map(ci => ({ programId: keys[ci.programIdIndex], dataBytes: bs58.decode(ci.data) }));
+  } catch { return null; }
+}
+
+refreshCapacityLabels();
+setMode("other");
+</script>
+</body>
+</html>

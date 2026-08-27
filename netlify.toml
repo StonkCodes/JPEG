@@ -1,0 +1,35 @@
+[build]
+  # Bundles vendor.js with esbuild, then inlines the logo into dist/index.html.
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "20"
+
+# index.html is tiny and changes every deploy — never let it go stale.
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+# vendor.js is ~300 KB and only changes when dependencies change.
+# If you bump a dependency, rename the file (or add a ?v= query) to bust this.
+[[headers]]
+  for = "/vendor.js"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    # This page asks people to sign wallet transactions. Never allow it to be
+    # framed — a clickjacking overlay could get a signature the user can't see.
+    X-Frame-Options = "DENY"
+    Content-Security-Policy = "frame-ancestors 'none'"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "geolocation=(), microphone=(), camera=(), payment=()"
+
+# NOTE: no script-src CSP is set on purpose. Wallet extensions inject scripts
+# into the page, and the app's own module is inline — a strict script-src would
+# break Phantom. If you add one, allow 'unsafe-inline' and test signing first.
